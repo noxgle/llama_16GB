@@ -73,10 +73,22 @@ Before changing a profile, check it against this table and update the
 | Role | Host | Access | GPU | Notes |
 |---|---|---|---|---|
 | **Dev** | `root@192.168.200.38` | SSH key, passwordless (`BatchMode=yes` OK) | **RTX 5060 Ti 16 GB** (16311 MiB), driver 580.95.05 | LXC on Proxmox, hostname `dev-llama-gpu` |
-| Prod | TBD | TBD | 16 GB | not provisioned |
+| **Prod** | `root@192.168.200.20` | SSH key, passwordless (`BatchMode=yes` OK) | **RTX 5060 Ti 16 GB** (16311 MiB), driver 580.95.05 | LXC `prod-llama-16G`, Debian 13 (trixie), 40 GB RAM, 118 GB disk; router with both models |
 
-Dev box facts (verified 2026-11-25): 4 vCPU, 30 GB RAM, 177 GB disk (**72 GB
+Dev box facts (verified 2026-11-28): 4 vCPU, 30 GB RAM, 177 GB disk (**82 GB
 free**), Docker 26.1.5, `/opt` on `pve-vm-1004-disk-0`.
+
+Prod box facts (verified 2026-11-28, installed from `install-llama.sh router --with-systemd`):
+4 vCPU, 40 GB RAM, 118 GB disk (38 GB free after all models), Docker installed by the
+script, `/opt/llama16` with all five GGUFs (Qwen IQ3_S/Q3_K_XL/MTP, Inkling Q4_K_M,
+DSpark drafter), router `llama16-router` on port 8089 with six presets. No rollback
+image tag on disk by explicit choice — `stable-b12716-v1` must be pulled on demand.
+
+Prod smoke test (2026-11-28, all six presets, short "Reply with OK", /health 200
+throughout): `qwen-iq3s-mtp` 68,3 tok/s @14401 MiB; `qwen-q3kxl` 28,9 @13340;
+`qwen-iq3s-longctx` 30,3 @15392 (q8_0 K / q5_1 V + kv-unified); `inkling2-mini`
+37,1 @13431; `inkling2-mini-balanced` 37,9 @14859; `inkling2-mini-dspark` 26,9
+@15798 (draft accepted 23/48 on a short prompt — no gain expected there).
 
 ```bash
 ssh -o BatchMode=yes root@192.168.200.38 'hostname; nvidia-smi --query-gpu=name,memory.total --format=csv,noheader'
