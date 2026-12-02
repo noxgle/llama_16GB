@@ -558,6 +558,23 @@ Default profile (IQ3_S + MTP n_max=2, q8_0 KV) — see `benchmark/vram-20261125-
   Raw runs: `benchmark/longctx-b12811-20261202-105345/` and
   `benchmark/longctx-b12923-20261202-113521/`. 120K prompts were used instead
   of 90K so the gen number here is lower than the 13,9 tok/s @90K above.
+
+- **MTP + 128K q8_0/q5_1 — tested and REJECTED (2026-12-02, dev `.38`, b12923).**
+  The router measured the main model alone at 15223 MiB with 15556 MiB free,
+  leaving <400 MiB for the 775 MiB MTP draft. Draft-only flags
+  (`spec-draft-type-k/v=q4_0`, `spec-draft-n-ubatch=128/64`, `ubatch-size=128`)
+  all OOMed at load (`allocating 774.71 MiB ... cudaMalloc failed`). A config
+  that did load needed 16 dense FFN layers on CPU (gen 9,6 tok/s short) or
+  8 FFN layers plus both draft embeddings on CPU
+  (`n-cpu-ffn=8`, `spec-draft-override-tensor=token_embd.weight=CPU,output.weight=CPU`,
+  `spec-draft-n-ubatch=32`, `batch-size=128`, `ubatch-size=32`): **gen 10,2 tok/s
+  @120,5K, prefill 147,3 tok/s, acceptance 0,94, VRAM 15784 MiB** — worse than
+  the 11,7/626,5 baseline. `spec-draft-n-max=3` was worse still (11,0 tok/s
+  short, acceptance 0,83). Draft on CPU was already measured earlier
+  (14,1 vs 14,7 @90K). Conclusion: on this card MTP and q8_0/q5_1 at 128K are
+  mutually exclusive — keep `qwen-iq3s-longctx` unchanged. The experimental
+  preset was removed again. Raw runs: `benchmark/longctx-mtp-a-*`,
+  `benchmark/longctx-mtp-c8-*`.
 - Tuning from forum/field measurements (2026-11-25, source:
   https://github.com/joanmedina/qwen3-llama-cpp-inference-tuning, reproducible
   data for the same model, different hardware — relative effects transfer):
