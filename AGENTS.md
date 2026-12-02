@@ -25,7 +25,7 @@ Do not carry over 6 GB assumptions.
 
 Repo status (2026-11-27): production-tuned and pushed to
 `github.com/noxgle/llama_16GB`. CI builds `ghcr.io/noxgle/llama-server-16gb`
-from llama.cpp `b12811` (CUDA 12.9.2, `GGML_CUDA_ARCH=120a`). All Qwen GGUFs (IQ3_S, Q3_K_XL, MTP) plus Inkling Q4_K_M and the DSpark drafter
+from llama.cpp `b12923` (CUDA 12.9.2, `GGML_CUDA_ARCH=120a`). All Qwen GGUFs (IQ3_S, Q3_K_XL, MTP) plus Inkling Q4_K_M and the DSpark drafter
 are in `/opt/llama16/models` on the dev box. Hardware
 validation is complete — VRAM/throughput numbers in this file are **measured**.
 The dev box runs **router mode by default** (container `llama16-router`);
@@ -548,6 +548,16 @@ Default profile (IQ3_S + MTP n_max=2, q8_0 KV) — see `benchmark/vram-20261125-
 - `q8_0` for **both** K and V at 128K (b12716) did not load: compute pp buffers
   (~740 MiB) could not be allocated; max tested was 96K. On b12811 the hybrid
   `q8_0` K / `q5_1` V pair fits at 128K (15393 MiB).
+
+- Pin bump b12811 → b12923 (measured 2026-12-02 on dev `.38`, router preset
+  `qwen-iq3s-longctx`, three identical unique 120,503/120,475/120,477-token
+  prompts per tag, no prefix-cache reuse): `stable-b12811-v1` prefill
+  **625,7** tok/s, gen **11,6**, VRAM peak 15406 MiB, RSS 9443 MB;
+  `stable-b12923-v1` prefill **626,5**, gen **11,7**, VRAM peak 15406 MiB,
+  RSS 9447 MB. Difference inside noise — no regression, new pin kept.
+  Raw runs: `benchmark/longctx-b12811-20261202-105345/` and
+  `benchmark/longctx-b12923-20261202-113521/`. 120K prompts were used instead
+  of 90K so the gen number here is lower than the 13,9 tok/s @90K above.
 - Tuning from forum/field measurements (2026-11-25, source:
   https://github.com/joanmedina/qwen3-llama-cpp-inference-tuning, reproducible
   data for the same model, different hardware — relative effects transfer):
