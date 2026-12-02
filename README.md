@@ -125,7 +125,7 @@ Do **not** add MoE flags to Qwen — it has no experts (Inkling is the exception
 
 ## Router mode (experimental)
 
-llama.cpp `b12811` can run as a **router**: one `llama-server` started *without*
+llama.cpp `b12923` can run as a **router**: one `llama-server` started *without*
 `-m`, using `--models-preset` to expose several named configurations. Each
 request is dispatched by its `model` field; the router starts and stops child
 `llama-server` processes on demand. **Docker is not restarted** — only the
@@ -268,7 +268,7 @@ Raw CSVs/Markdown land in `benchmark/` (gitignored except for the scripts).
 Measured numbers go into the table below — only real measurements, no estimates.
 
 Hardware for the table: RTX 5060 Ti 16 GB (driver 580.95.05, CUDA 12.9.2,
-sm_120a, measured on llama.cpp `b12716` / `stable-b12716-v1`; new pin is `b12811` / `stable-b12811-v1`).
+sm_120a, measured on llama.cpp `b12716` / `stable-b12716-v1`; new pin is `b12923` / `stable-b12923-v1`).
 
 | Config | Gen tok/s | Prefill tok/s | VRAM peak | Image |
 |---|---|---|---|---|
@@ -319,7 +319,7 @@ At 30K tokens: 22,4 tok/s with `q4_0/q4_0`+kv-unified vs 21,9 with `q8_0/q5_1`.
 MTP head to 128K either OOMs (draft on GPU, ~15,6 GiB at load) or is slower
 (draft on CPU: 14,1 tok/s @90K, 20,7 @30K). MTP stays only in `qwen-iq3s-mtp` (48K).
 
-DSpark on b12811 is available as optional preset `inkling2-mini-dspark`
+DSpark on b12923 is available as optional preset `inkling2-mini-dspark`
 (drafter: `Mainline_Support/dspark-Inkling-2-Mini-Q8_0.gguf_file` -> `.gguf`):
 repeated-text gen 40,8 tok/s (accept 206/276) vs 35,8 without, but no gain on
 short prompts and VRAM 15764 vs 14602 MiB — kept optional. No regression on
