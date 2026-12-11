@@ -86,6 +86,24 @@ script, `/opt/llama16` with all five GGUFs (Qwen IQ3_S/Q3_K_XL/MTP, Inkling Q4_K
 DSpark drafter), router `llama16-router` on port 8089 with six presets. No rollback
 image tag on disk by explicit choice — `stable-b12716-v1` must be pulled on demand.
 
+Prod box update (2026-12-11): installed current repo (`368b68a`, later `2277290`),
+image `stable-b13186-v1`, 7 router presets incl. `qwen4-35b-a3b-q4k`, and
+Qwen4 `UD-Q4_K_XL` weights in `/opt/llama16/models/qwen4/` (36,2 GB).
+`llama16-router.service` was updated to the new image tag and `daemon-reload`ed;
+the old `stable-b12811-v1` image was deleted (no local rollback, by choice).
+~4,2 GB disk free. Reboot verified: systemd units active, container on the new
+image, `/health` 200, 7 presets, GPU visible. Smoke after reboot: `inkling2-mini`
+39,8 tok/s @13430 MiB, `qwen4-35b-a3b-q4k` reply OK @15010 MiB.
+
+Incident/fix: during the December KV sweep, global `sed` edits accidentally
+changed *other* presets in `configs/router.ini` (ctx 131072 -> 1048576,
+q8_0 -> q4_0, `spec-draft-n-max` 2 -> 3). This was committed and reached prod,
+where Inkling then OOMed on a 1M KV cache. Fixed in `2277290` by restoring
+`router.ini` from `c818026` and re-adding only the Qwen4 preset. All seven
+preset values were re-verified; prod router restarted and both models smoke-
+tested again. Dev `.38` was unreachable at fix time, so its local `router.ini`
+still needs the same sync when it returns.
+
 Prod smoke test (2026-11-28, all six presets, short "Reply with OK", /health 200
 throughout): `qwen-iq3s-mtp` 68,3 tok/s @14401 MiB; `qwen-q3kxl` 28,9 @13340;
 `qwen-iq3s-longctx` 30,3 @15392 (q8_0 K / q5_1 V + kv-unified); `inkling2-mini`
