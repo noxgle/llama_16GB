@@ -10,9 +10,10 @@
 #   deploy/download-model.sh --quant q3kxl --no-mtp
 #   deploy/download-model.sh --quant iq2s --with-mmproj
 #   deploy/download-model.sh --model inkling2   # Inkling-2-Mini UD-Q4_K_M
+#   deploy/download-model.sh --model qwen4      # Qwen4-35B-A3B UD-Q4_K_XL (2 shards)
 #
 # Options:
-#   --model qwen|inkling2     model family (default: qwen)
+#   --model qwen|inkling2|qwen4   model family (default: qwen)
 #   --quant iq3s|q3kxl|iq2s   quantization for qwen (default: iq3s)
 #   --dest DIR                target dir (default: <repo>/models)
 #   --no-mtp                  skip the MTP draft head (qwen only)
@@ -31,6 +32,9 @@ QUANT="iq3s"
 MODEL="qwen"
 WITH_MTP=1
 WITH_MMPROJ=0
+EXTRA_PATH=""
+EXTRA_SIZE=0
+EXTRA_TARGET=""
 
 MTP_PATH="MTP/mtp-Qwen3.8-27B-Q4_0.gguf"
 MTP_SIZE=1369590656
@@ -76,7 +80,22 @@ case "$MODEL" in
         WITH_MTP=0
         WITH_MMPROJ=0
         ;;
-    *) echo "Unknown model: $MODEL (use qwen|inkling2)" >&2; exit 1 ;;
+    qwen4)
+        # Two shards: the second one is the 11,5 GB per-layer token embedding
+        # (engram), read on demand via --load-mode mmap --lazy-mode on.
+        REPO="unsloth/Qwen4-35B-A3B-GGUF"
+        QUANT="q4kxl"
+        REVISION="3260a77d6f04ad2a5b227b1915b6a1d148140fad"
+        MAIN_PATH="UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"
+        MAIN_SIZE=24719106144
+        MAIN_TARGET="qwen4/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"
+        EXTRA_PATH="UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf"
+        EXTRA_SIZE=11520258240
+        EXTRA_TARGET="qwen4/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf"
+        WITH_MTP=0
+        WITH_MMPROJ=0
+        ;;
+    *) echo "Unknown model: $MODEL (use qwen|inkling2|qwen4)" >&2; exit 1 ;;
 esac
 
 GREEN='\033[0;32m'; YELLOW='\033[1;33m'; RED='\033[0;31m'; NC='\033[0m'
@@ -111,6 +130,7 @@ fetch() {
     local path="$1" size="$2"
     local target
     target="$DEST/${3:-$(basename "$path")}"
+    mkdir -p "$(dirname "$target")"
 
     if [[ -f "$target" ]] && [[ "$(stat -c%s "$target")" -eq "$size" ]]; then
         info "already present: $(basename "$target")"
@@ -147,9 +167,10 @@ echo "  mtp:      $([[ $WITH_MTP -eq 1 ]] && echo yes || echo no)"
 echo "  mmproj:   $([[ $WITH_MMPROJ -eq 1 ]] && echo yes || echo no)"
 
 fetch "$MAIN_PATH" "$MAIN_SIZE" "${MAIN_TARGET:-}"
+[[ -n "$EXTRA_PATH" ]] && fetch "$EXTRA_PATH" "$EXTRA_SIZE" "${EXTRA_TARGET:-}"
 [[ "$WITH_MTP" -eq 1 ]] && fetch "$MTP_PATH" "$MTP_SIZE"
 [[ "$WITH_MMPROJ" -eq 1 ]] && fetch "$MMPROJ_PATH" "$MMPROJ_SIZE"
 
 echo ""
 info "done. files in $DEST:"
-ls -lh "$DEST"/*.gguf 2>/dev/null || true
+find "$DEST" -name '*.gguf' -type f -exec ls -lh {} + 2>/dev/null || true

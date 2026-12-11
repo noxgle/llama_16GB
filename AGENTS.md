@@ -72,11 +72,13 @@ Before changing a profile, check it against this table and update the
 
 | Role | Host | Access | GPU | Notes |
 |---|---|---|---|---|
-| **Dev** | `root@192.168.200.38` | SSH key, passwordless (`BatchMode=yes` OK) | **RTX 5060 Ti 16 GB** (16311 MiB), driver 580.95.05 | LXC on Proxmox, hostname `dev-llama-gpu` |
+| **Dev** | `root@192.168.200.38` | SSH key, passwordless (`BatchMode=yes` OK) | **RTX 5060 Ti 16 GB** (16311 MiB), driver 580.95.05 | LXC on Proxmox, hostname `dev-agents` (rebuilt 2026-12-11); 40 GB RAM, 99 GB disk; router with seven presets incl. Qwen4 |
 | **Prod** | `root@192.168.200.20` | SSH key, passwordless (`BatchMode=yes` OK) | **RTX 5060 Ti 16 GB** (16311 MiB), driver 580.95.05 | LXC `prod-llama-16G`, Debian 13 (trixie), 40 GB RAM, 118 GB disk; router with both models |
 
-Dev box facts (verified 2026-11-28): 4 vCPU, 30 GB RAM, 177 GB disk (**82 GB
-free**), Docker 26.1.5, `/opt` on `pve-vm-1004-disk-0`.
+Dev box facts (rebuilt 2026-12-11): hostname `dev-agents`, 4 vCPU, 40 GB RAM,
+99 GB disk (~27 GB free after models), Docker 29.10.2, `/opt` on
+`pve-vm-1004-disk-0`. Only Qwen4 `UD-Q4_K_XL` is on disk — the other six
+presets were not re-tested after the rebuild (no old GGUFs on this host).
 
 Prod box facts (verified 2026-11-28, installed from `install-llama.sh router --with-systemd`):
 4 vCPU, 40 GB RAM, 118 GB disk (38 GB free after all models), Docker installed by the
@@ -178,13 +180,15 @@ Single-model compose profiles (fallback path):
 | `qwen3.8-27b-iq3s-mtp.env` | UD-IQ3_S | `n_max=2` | 48K | q8_0 | 14424 MiB |
 | `qwen3.8-27b-q3kxl.env` | UD-Q3_K_XL | off | 32K | q8_0 | ~13340 MiB |
 | `qwen3.8-27b-iq3s-longctx.env` | UD-IQ3_S | off | 128K | q4_0 | 13992 MiB |
+| `qwen4-35b-a3b-q4k.env` | Qwen4 UD-Q4_K_XL (MoE) | off (built in) | 256K | q8_0/q8_0 | 15053 MiB |
 
 The compose fallback for longctx still uses `q4_0/q4_0` — compose has no
 `kv-unified` mapping yet; the router preset is the tuned one.
 
-**Default deployment = router mode** with six presets in `configs/router.ini`:
-Qwen `qwen-iq3s-mtp` (default), `qwen-q3kxl`, `qwen-iq3s-longctx`; Inkling `inkling2-mini` (primary),
-`inkling2-mini-balanced`, `inkling2-mini-dspark`.
+**Default deployment = router mode** with seven presets in `configs/router.ini`:
+Qwen `qwen-iq3s-mtp` (default), `qwen-q3kxl`, `qwen-iq3s-longctx`,
+`qwen4-35b-a3b-q4k` (256K, q8_0/q8_0, MoE cache); Inkling `inkling2-mini`
+(primary), `inkling2-mini-balanced`, `inkling2-mini-dspark`.
 Select with the `model` field of `/v1/chat/completions`; only one preset is
 resident at a time. See README → "Router mode (experimental)" for the exact
 `docker run` command and the switch-back procedure.

@@ -70,6 +70,7 @@ start() {
         --parallel "${PARALLEL:-1}"
         --poll "${POLL:-50}"
         --load-mode "${LOAD_MODE:-mlock}"
+        --lazy-mode "${LAZY_MODE:-auto}"
         --fit off
         -ctk "${CACHE_TYPE_K:-q8_0}"
         -ctv "${CACHE_TYPE_V:-q8_0}"
@@ -90,6 +91,7 @@ start() {
         --top-p "${TOP_P:-0.95}"
         --top-k "${TOP_K:-20}"
         --min-p "${MIN_P:-0.05}"
+        --presence-penalty "${PRESENCE_PENALTY:-0.0}"
     )
 
     if [[ -n "${CPU_MOE_FLAG:-}" ]]; then

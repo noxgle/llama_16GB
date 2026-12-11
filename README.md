@@ -101,9 +101,13 @@ For the default router deployment, use `configs/router.ini` instead.
 | `configs/qwen3.8-27b-q3kxl.env` | UD-Q3_K_XL (12.2 GiB) | off | 32K | q8_0 | ~14.4 GiB |
 | `configs/qwen3.8-27b-iq3s-longctx.env` | UD-IQ3_S (11.2 GiB) | off | 128K | q4_0 | ~14.6 GiB |
 | `configs/inkling-2-mini.env` | Inkling UD-Q4_K_M (MoE, 15.5 GiB) | off | 128K | q8_0 | 13442 MiB |
+| `configs/qwen4-35b-a3b-q4k.env` | Qwen4 UD-Q4_K_XL (MoE, 36.2 GB 2 shards) | off (built in) | 256K | q8_0/q8_0 | 15053 MiB |
 
 > The router preset `qwen-iq3s-longctx` uses `q8_0` K / `q5_1` V with
 > `kv-unified = true` instead of `q4_0` (see [Router mode](#router-mode-experimental)).
+> `qwen4-35b-a3b-q4k` needs llama.cpp `b13186+` and its two-shard download
+> (`deploy/download-model.sh --model qwen4`). Enable it as a router preset by
+> selecting that `model` id; MTP is built into the quant and is left off.
 
 `UD-Q3_K_XL` is the quality option: it is ~1 GiB larger and leaves no room for
 the MTP draft head (another 1.28 GiB). `qwen-iq3s-longctx` trades KV precision and
@@ -131,7 +135,7 @@ request is dispatched by its `model` field; the router starts and stops child
 `llama-server` processes on demand. **Docker is not restarted** — only the
 child processes come and go.
 
-`configs/router.ini` defines six presets: `qwen-iq3s-mtp` (48K + MTP, tuned),
+`configs/router.ini` defines seven presets: `qwen-iq3s-mtp` (48K + MTP, tuned),
 `qwen-q3kxl` (32K), `qwen-iq3s-longctx` (128K, q8_0 K / q5_1 V, kv-unified),
 `inkling2-mini` (MoE, 128K, q8_0, selective CPU experts — primary),
 `inkling2-mini-balanced` and `inkling2-mini-dspark`.
@@ -231,7 +235,7 @@ reachable at all on a 16 GB card.
 ./llama.sh start inkling2      # Inkling Q4_K_M, MoE, 128K
 ./llama.sh status | stop | logs q38 | health
 
-# API — router mode: "model" selects one of six presets:
+# API — router mode: "model" selects one of seven presets:
 # qwen-iq3s-mtp | qwen-q3kxl | qwen-iq3s-longctx | inkling2-mini | inkling2-mini-balanced | inkling2-mini-dspark
 curl -s localhost:8089/v1/chat/completions \
   -H 'Content-Type: application/json' \
