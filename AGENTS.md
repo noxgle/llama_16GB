@@ -673,6 +673,26 @@ Short prompt (warm): 61,9 tok/s. No OOM at 256K with the full 8 GiB MoE cache,
 so no cache reduction was needed. Q4_K_XL is kept as the final quant — it is
 both faster and slightly more VRAM-efficient here. Rollback requires
 re-downloading Q4_K_M from HF. Raw run: `benchmark/qwen4-xl-256k-*` on `.38`.
+
+#### Prefill tuning for Qwen4-35B-A3B UD-Q4_K_XL (2026-12-11, dev `.38`, 256K/q8_0/q8_0/cache-8192/MTP off)
+
+Same 243K-token unique prompt with the ZEBRA-7781 needle on every variant:
+
+| Variant | Prefill | Gen | VRAM peak | Result |
+|---|---|---|---|---|
+| baseline `batch=1024`, `ubatch=512` | 280,6 tok/s | 33,5 | 15044 MiB | needle found |
+| **`batch=2048`, `ubatch=1024`** | **546,3** | **40,1** | **15194 MiB** | **best, ~1,95x prefill, needle found** |
+| same + `kv-unified=true` | 540,9 | 34,8 | 15195 MiB | no gain |
+| `ubatch=2048` | — | — | 15417 MiB | `Compute error` during long prefill |
+| `batch=2048`, `ubatch=1024`, cache 9216 | — | — | — | OOM on compute pp buffers |
+| `ubatch=256`, cache 12288 | — | — | — | OOM on MoE cache buffer |
+
+Final preset: `batch-size=2048`, `ubatch-size=1024`, `moe-cache-mib=8192`,
+no `kv-unified` — applied to both `configs/router.ini` and
+`configs/qwen4-35b-a3b-q4k.env`. Prompt cache works in practice: a short
+follow-up after a 243K request had `prompt_n=4` and answered in ~2 s.
+Raw runs: `benchmark/qwen4-pref-base-*`, `qwen4-pref-ub1024-*`,
+`qwen4-pref-ub1024-kvu-*`, `qwen4-pref-ub2048-*` on `.38`.
 - Tuning from forum/field measurements (2026-11-25, source:
   https://github.com/joanmedina/qwen3-llama-cpp-inference-tuning, reproducible
   data for the same model, different hardware — relative effects transfer):

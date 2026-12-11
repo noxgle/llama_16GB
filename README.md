@@ -318,6 +318,8 @@ copy/edit prompts, 2026-11-25):
 > cache (15,2 GiB VRAM). 512K is the max with `q8_0`; 1M requires `q4_0` KV
 > and `moe-cache-mib=0`. Final quant is `UD-Q4_K_XL` (337 tok/s prefill,
 > 42 tok/s gen at 243K), which beat `UD-Q4_K_M` on the same config.
+> With `batch-size=2048` / `ubatch-size=1024` prefill reaches ~546 tok/s at
+> 243K (vs ~281 at 512 ubatch) in 15,2 GiB VRAM; `ubatch=2048` errors out.
 
 ### Long-context Qwen tuning (b12811, 90K unique prompt)
 
