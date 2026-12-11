@@ -25,7 +25,7 @@ Do not carry over 6 GB assumptions.
 
 Repo status (2026-11-27): production-tuned and pushed to
 `github.com/noxgle/llama_16GB`. CI builds `ghcr.io/noxgle/llama-server-16gb`
-from llama.cpp `b12923` (CUDA 12.9.2, `GGML_CUDA_ARCH=120a`). All Qwen GGUFs (IQ3_S, Q3_K_XL, MTP) plus Inkling Q4_K_M and the DSpark drafter
+from llama.cpp `b13186` (CUDA 12.9.2, `GGML_CUDA_ARCH=120a`). All Qwen GGUFs (IQ3_S, Q3_K_XL, MTP) plus Inkling Q4_K_M and the DSpark drafter
 are in `/opt/llama16/models` on the dev box. Hardware
 validation is complete — VRAM/throughput numbers in this file are **measured**.
 The dev box runs **router mode by default** (container `llama16-router`);
