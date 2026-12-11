@@ -693,6 +693,9 @@ no `kv-unified` — applied to both `configs/router.ini` and
 follow-up after a 243K request had `prompt_n=4` and answered in ~2 s.
 Raw runs: `benchmark/qwen4-pref-base-*`, `qwen4-pref-ub1024-*`,
 `qwen4-pref-ub1024-kvu-*`, `qwen4-pref-ub2048-*` on `.38`.
+Deployed to prod `.20` 2026-12-11 (`git pull` to `dba09a9`, router restarted):
+same 243K prompt reached prefill **474,7** tok/s, gen 32,3, VRAM 15186 MiB,
+needle found. Raw run: `benchmark/qwen4-prod-pref-20261211-151732/` on `.20`.
 - Tuning from forum/field measurements (2026-11-25, source:
   https://github.com/joanmedina/qwen3-llama-cpp-inference-tuning, reproducible
   data for the same model, different hardware — relative effects transfer):
