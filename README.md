@@ -305,6 +305,12 @@ copy/edit prompts, 2026-11-25):
 | `qwen-iq3s-mtp` (tuned) | 282.6 / 308.5 | 1155/1158, 1165/1206 |
 | MTP only (old baseline, preset removed) | 63.3 / 63.1 | 798/801, 797/803 |
 
+> **Qwen4-35B-A3B UD-Q4_K_M** was added on 2026-12-11 as the third model
+> (`qwen4-35b-a3b-q4k`, pin `b13186`). With `exps=CPU`, engram on SSD and
+> `--moe-cache-mib 8192` it runs 128K context at ~58 tok/s gen / ~400 tok/s
+> prefill in 15,4 GiB VRAM. MTP is off — it made generation slower.
+> Full numbers in `AGENTS.md` → "Qwen4-35B-A3B UD-Q4_K_M".
+
 ### Long-context Qwen tuning (b12811, 90K unique prompt)
 
 | Preset / KV | VRAM | Prefill | Gen | Note |
