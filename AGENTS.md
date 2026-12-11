@@ -696,6 +696,10 @@ Raw runs: `benchmark/qwen4-pref-base-*`, `qwen4-pref-ub1024-*`,
 Deployed to prod `.20` 2026-12-11 (`git pull` to `dba09a9`, router restarted):
 same 243K prompt reached prefill **474,7** tok/s, gen 32,3, VRAM 15186 MiB,
 needle found. Raw run: `benchmark/qwen4-prod-pref-20261211-151732/` on `.20`.
+Also tested `batch-size=3072` (ubatch still 1024) on dev `.38`: prefill
+**535,7** tok/s vs 546,3 at 2048, gen 37,7, VRAM 15195 MiB, needle found —
+slightly worse, so the preset was rolled back to `batch-size=2048`. Raw run:
+`benchmark/qwen4-batch3072-20261211-154235/` on `.38`.
 - Tuning from forum/field measurements (2026-11-25, source:
   https://github.com/joanmedina/qwen3-llama-cpp-inference-tuning, reproducible
   data for the same model, different hardware — relative effects transfer):
