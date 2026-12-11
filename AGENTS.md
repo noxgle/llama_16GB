@@ -575,6 +575,42 @@ Default profile (IQ3_S + MTP n_max=2, q8_0 KV) — see `benchmark/vram-20261125-
   mutually exclusive — keep `qwen-iq3s-longctx` unchanged. The experimental
   preset was removed again. Raw runs: `benchmark/longctx-mtp-a-*`,
   `benchmark/longctx-mtp-c8-*`.
+
+### Qwen4-35B-A3B UD-Q4_K_M (added 2026-12-11, dev `.38`)
+
+New third model, tested on the new dev box `dev-agents` (RTX 5060 Ti 16 GB,
+40 GB RAM, 99 GB disk) with the `stable-b13186-v1` image. Qwen4 needs mainline
+llama.cpp >= PR #33626 (merged 3 XII), hence the pin bump from `b12923`.
+
+Download: `unsloth/Qwen4-35B-A3B-GGUF` @ `3260a77d6f04ad2a5b227b1915b6a1d148140fad`,
+`UD-Q4_K_M` in two shards (23,66 + 11,52 GB = 35,2 GB) into
+`/opt/llama16/models/qwen4/`. The second shard is the 11,5 GB per-layer token
+embedding (engram, tensor `per_layer_token_embd.weight`), read on demand from
+disk; routed experts are kept in host RAM (`exps=CPU`) with an 8 GiB GPU MoE
+cache. Only Qwen4 weights were downloaded on this dev box — the other six
+presets were NOT regression-tested (no old GGUFs on disk).
+
+Router preset `qwen4-35b-a3b-q4k`: `ctx-size=131072`, `load-mode=mmap`,
+`lazy-mode=on`, `override-tensor=per_layer_token_embd=CPU,exps=CPU`,
+`moe-cache-mib=8192`, `spec-type=none`, sampling temp 1.0 / top-p 0,95 /
+top-k 20 / min-p 0 / presence-penalty 0.
+
+Measured (3 unique prompts per config, no prefix-cache reuse, needle ZEBRA-7781
+recalled in 3/3 at both context sizes):
+
+| Config | prompt_n | Prefill | Gen | VRAM peak | MTP accept |
+|---|---|---|---|---|---|
+| 32K ctx, MTP on | 11496 | 358,0 tok/s | 49,1 tok/s | 12635 MiB | 0,862 |
+| 128K ctx, MTP on | 120496 | 372,3 | 48,3 | 15318 MiB | 0,806 |
+| 128K ctx, **MTP off** | 11496 | **401,4** | **58,2** | 14583 MiB | — |
+| 128K ctx, MTP off, `moe-cache-mib=0` | 11496 | 236,5 | 30,7 | 6391 MiB | — |
+
+Conclusions: **all targets met** (128K context, Q4 quant, gen 58,2 >> 20,
+prefill 401 >> 200, VRAM <= 15,4 GiB, RAM ~3 GB used / 38 GB free). MTP is
+**harmful** here (49,1 vs 58,2 tok/s despite ~0,8 acceptance) — draft overhead
+with CPU-resident experts exceeds the gain; kept off. The MoE cache is worth
+~2x gen (58,2 vs 30,7). Raw runs: `benchmark/qwen4-cache8192-*`,
+`benchmark/qwen4-ctx128k-*`, `benchmark/qwen4-nomtp-*`, `benchmark/qwen4-cache0-*` on `.38`.
 - Tuning from forum/field measurements (2026-11-25, source:
   https://github.com/joanmedina/qwen3-llama-cpp-inference-tuning, reproducible
   data for the same model, different hardware — relative effects transfer):
