@@ -611,6 +611,29 @@ prefill 401 >> 200, VRAM <= 15,4 GiB, RAM ~3 GB used / 38 GB free). MTP is
 with CPU-resident experts exceeds the gain; kept off. The MoE cache is worth
 ~2x gen (58,2 vs 30,7). Raw runs: `benchmark/qwen4-cache8192-*`,
 `benchmark/qwen4-ctx128k-*`, `benchmark/qwen4-nomtp-*`, `benchmark/qwen4-cache0-*` on `.38`.
+
+#### KV precision / maximum context sweep (2026-12-11, dev `.38`, MTP off)
+
+Qwen4 has 10 sparse-attention layers with 2 KV heads of head_dim 256; KV grows
+linearly with context. Starting from `q8_0/q8_0` we measured:
+
+| Context / KV / MoE cache | Result | VRAM peak | Notes |
+|---|---|---|---|
+| 128K `f16/f16`, cache 8192 | OK | 14583 MiB | earlier baseline, gen 58,2 @11,5K |
+| 128K `q8_0/q8_0`, cache 8192 | OK | 13156 MiB | prefill 354,5, gen 45,8 (2 runs), needle 2/2 |
+| **256K `q8_0/q8_0`, cache 8192 — FINAL** | **OK** | **15165 MiB** | prefill 296,5 @243K, gen 33,4, needle 1/1 |
+| 512K `q8_0/q8_0`, cache 5120 | OOM | — | compute pp buffers, 15808 MiB needed / 15689 free |
+| 512K `q8_0/q8_0`, cache 3072 | OK | 14035 MiB | needle found; full 486K prefill >30 min |
+| 1M `q8_0/q8_0`, cache 0 | OOM | — | KV buffer 2720 MiB could not allocate |
+| 1M `q4_0/q4_0`, cache 4096 | OOM | — | compute pp buffers 2664 MiB |
+| 1M `q4_0/q4_0`, cache 0 | OK | 12467 MiB | gen ~30 at short prompt; prefill ~1M/250 = 65 min |
+
+Conclusion: maximum context with `q8_0/q8_0` is **512K** (with a reduced 3 GiB
+MoE cache); the native 1M window needs `q4_0` KV **and** `moe-cache-mib=0`.
+The preset was left at **256K / q8_0 / q8_0 / cache 8192** as the best balance —
+2x the previous context, full MoE cache (gen ~56 at short prompts), 15,2 GiB
+VRAM. Raw runs: `benchmark/qwen4-q8-128k-*`, `qwen4-q8-256k-*`,
+`qwen4-q8-512k-*`, `qwen4-q8-512k-c3072-*`, `qwen4-q8-512k-retry-*` on `.38`.
 - Tuning from forum/field measurements (2026-11-25, source:
   https://github.com/joanmedina/qwen3-llama-cpp-inference-tuning, reproducible
   data for the same model, different hardware — relative effects transfer):

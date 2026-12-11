@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Qwen4 benchmark via router preset. Usage: bash benchmark/qwen4-ab.sh <label> [model] [units]
+# Qwen4 benchmark via router preset. Usage: bash benchmark/qwen4-ab.sh <label> [model] [units] [reps]
 # UNITS controls prompt size (~120 chars/unit). Default 300 ~ 9K tokens.
 set -uo pipefail
 HOST=http://localhost:8089
 LABEL="${1:-qwen4}"
 MODEL="${2:-qwen4-35b-a3b-q4k}"
 UNITS="${3:-300}"
+REPS="${4:-3}"
 TS=$(date +%Y%m%d-%H%M%S)
 OUT="/opt/llama16/benchmark/qwen4-${LABEL}-${TS}"
 mkdir -p "$OUT"
@@ -41,7 +42,7 @@ PY
   echo "=== run $tag $(date +%H:%M:%S) ===" | tee -a "$OUT/progress.log"
   local t0 t1
   t0=$(date +%s)
-  curl -s --max-time 1800 -o "$OUT/resp-$tag.json" -w "HTTP %{http_code} total=%{time_total}s\n" \
+  curl -s --max-time 5400 -o "$OUT/resp-$tag.json" -w "HTTP %{http_code} total=%{time_total}s\n" \
     "$HOST/v1/chat/completions" -H 'Content-Type: application/json' -d @"$req" \
     | tee -a "$OUT/progress.log"
   t1=$(date +%s)
@@ -64,7 +65,10 @@ PY
     | grep -E 'spec_decode_num_(draft|accepted)_tokens_total' >> "$OUT/metrics.txt" || true
 }
 
-for seed in 11 22 33; do run_one "long-$seed" long "$seed"; done
+for seed in 11 22 33; do
+  [[ "$seed" == 11 || "$REPS" -ge 2 && "$seed" == 22 || "$REPS" -ge 3 ]] || continue
+  run_one "long-$seed" long "$seed"
+done
 run_one short short
 
 kill $SAMPLER 2>/dev/null || true
