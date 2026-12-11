@@ -634,6 +634,23 @@ The preset was left at **256K / q8_0 / q8_0 / cache 8192** as the best balance �
 2x the previous context, full MoE cache (gen ~56 at short prompts), 15,2 GiB
 VRAM. Raw runs: `benchmark/qwen4-q8-128k-*`, `qwen4-q8-256k-*`,
 `qwen4-q8-512k-*`, `qwen4-q8-512k-c3072-*`, `qwen4-q8-512k-retry-*` on `.38`.
+
+#### UD-Q4_K_XL vs UD-Q4_K_M (2026-12-11, same 256K/q8_0/q8_0/cache-8192 preset)
+
+Q4_K_M was deleted from the dev box to free disk; Q4_K_XL
+(24,72 + 11,52 GB = 36,24 GB, same HF pin `3260a77d`) was downloaded in its
+place. The identical engram shard (IQ4_NL, 11,5 GB) and Q5_K MTP head mean no
+config change except the model path. With MTP off, 243K unique prompt:
+
+| Quant | Prefill | Gen | VRAM peak | RAM after | Needle |
+|---|---|---|---|---|---|
+| UD-Q4_K_M | 296,5 tok/s | 33,4 tok/s | 15165 MiB | ~38 GB avail | found |
+| **UD-Q4_K_XL (final)** | **337,3** | **41,6** | **15053 MiB** | ~35 GB avail | found |
+
+Short prompt (warm): 61,9 tok/s. No OOM at 256K with the full 8 GiB MoE cache,
+so no cache reduction was needed. Q4_K_XL is kept as the final quant — it is
+both faster and slightly more VRAM-efficient here. Rollback requires
+re-downloading Q4_K_M from HF. Raw run: `benchmark/qwen4-xl-256k-*` on `.38`.
 - Tuning from forum/field measurements (2026-11-25, source:
   https://github.com/joanmedina/qwen3-llama-cpp-inference-tuning, reproducible
   data for the same model, different hardware — relative effects transfer):

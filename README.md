@@ -312,7 +312,8 @@ copy/edit prompts, 2026-11-25):
 > Full numbers in `AGENTS.md` → "Qwen4-35B-A3B UD-Q4_K_M".
 > Final preset: 256K context with `q8_0/q8_0` KV and the 8 GiB MoE
 > cache (15,2 GiB VRAM). 512K is the max with `q8_0`; 1M requires `q4_0` KV
-> and `moe-cache-mib=0`.
+> and `moe-cache-mib=0`. Final quant is `UD-Q4_K_XL` (337 tok/s prefill,
+> 42 tok/s gen at 243K), which beat `UD-Q4_K_M` on the same config.
 
 ### Long-context Qwen tuning (b12811, 90K unique prompt)
 
