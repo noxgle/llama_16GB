@@ -7,6 +7,7 @@
 #   ./llama.sh start q38-q3kxl    # quality: UD-Q3_K_XL, 32K
 #   ./llama.sh start q38-long     # long context: UD-IQ3_S, 128K
 #   ./llama.sh start inkling2     # Inkling-2-Mini, MoE + CPU experts, 128K
+#   ./llama.sh start qwen4        # Qwen4-35B-A3B UD-Q4_K_XL, MoE + engram, 256K
 #   ./llama.sh status | stop | logs [model] | pull | health
 #
 # Env:
@@ -29,6 +30,7 @@ config_for() {
         q38-q3kxl) echo "configs/qwen3.8-27b-q3kxl.env" ;;
         q38-long)  echo "configs/qwen3.8-27b-iq3s-longctx.env" ;;
         inkling2)  echo "configs/inkling-2-mini.env" ;;
+        qwen4)     echo "configs/qwen4-35b-a3b-q4k.env" ;;
         *) return 1 ;;
     esac
 }
@@ -44,7 +46,7 @@ stop_all() {
 
 start() {
     local model="$1" cfg
-    cfg=$(config_for "$model") || { err "unknown model: $model (q38|q38-q3kxl|q38-long|inkling2)"; exit 1; }
+    cfg=$(config_for "$model") || { err "unknown model: $model (q38|q38-q3kxl|q38-long|inkling2|qwen4)"; exit 1; }
     [[ -f "$ROOT/$cfg" ]] || { err "config not found: $cfg"; exit 1; }
 
     set -a
@@ -145,7 +147,7 @@ start() {
 
 case "${1:-help}" in
     start)
-        [[ -n "${2:-}" ]] || { err "usage: $0 start {q38|q38-q3kxl|q38-long|inkling2}"; exit 1; }
+        [[ -n "${2:-}" ]] || { err "usage: $0 start {q38|q38-q3kxl|q38-long|inkling2|qwen4}"; exit 1; }
         start "$2" ;;
     stop)   stop_all ;;
     status)

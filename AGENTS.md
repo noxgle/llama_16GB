@@ -6,10 +6,12 @@ configs, compose, or anything on the servers.
 ## What this project is
 
 Docker-based, OpenAI-compatible `llama-server` (llama.cpp + CUDA) tuned for
-**16 GB NVIDIA GPUs**, serving two models:
+**16 GB NVIDIA GPUs**, serving three models:
 - **`unsloth/Qwen3.8-27B-GGUF`** — dense 27B, hybrid DeltaNet/attention,
   `UD-IQ3_S` (default) and `UD-Q3_K_XL`;
-- **`unsloth/Inkling-2-Mini-GGUF`** — 26B MoE with looped layers, `UD-Q4_K_M`.
+- **`unsloth/Inkling-2-Mini-GGUF`** — 26B MoE with looped layers, `UD-Q4_K_M`;
+- **`unsloth/Qwen4-35B-A3B-GGUF`** — 35B MoE (3B active) + 20B n-gram engram +
+  built-in MTP, `UD-Q4_K_XL`, 256K context, experts in host RAM.
 
 **Goal:** run one model at a time on a **single 16 GB VRAM card** for
 individual/personal work (coding agents, chat, RAG) and use that card as
@@ -19,16 +21,18 @@ for switching presets — it is **not** multi-tenant serving: only one child is
 resident at a time (`--models-max 1`).
 
 Forked in structure from `noxgle/llama_6GB`, but the operating model is
-**different**: 6 GB boxes run MoE with experts on CPU; Inkling on a 16 GB box
-keeps non-looped experts in host RAM, while dense Qwen runs fully in VRAM.
-Do not carry over 6 GB assumptions.
+**different**: 6 GB boxes run MoE with experts on CPU; Inkling keeps non-looped
+experts in host RAM, Qwen4 keeps all routed experts in host RAM with an 8 GiB
+GPU cache and streams its engram from disk, while dense Qwen3.8 runs fully in
+VRAM. Do not carry over 6 GB assumptions.
 
-Repo status (2026-11-27): production-tuned and pushed to
+Repo status (2026-12-12): production-tuned and pushed to
 `github.com/noxgle/llama_16GB`. CI builds `ghcr.io/noxgle/llama-server-16gb`
-from llama.cpp `b13186` (CUDA 12.9.2, `GGML_CUDA_ARCH=120a`). All Qwen GGUFs (IQ3_S, Q3_K_XL, MTP) plus Inkling Q4_K_M and the DSpark drafter
-are in `/opt/llama16/models` on the dev box. Hardware
+from llama.cpp `b13186` (CUDA 12.9.2, `GGML_CUDA_ARCH=120a`). Prod `.20` has
+all model sets (Qwen3.8 IQ3_S/Q3_K_XL/MTP, Inkling Q4_K_M, DSpark, Qwen4
+UD-Q4_K_XL in `models/qwen4/`); the rebuilt dev `.38` only has Qwen4. Hardware
 validation is complete — VRAM/throughput numbers in this file are **measured**.
-The dev box runs **router mode by default** (container `llama16-router`);
+Both hosts run **router mode by default** (container `llama16-router`);
 the single-model compose stack is the fallback path, not the default.
 
 Release flow: `master` builds `:latest` + `:sha-<commit>` from the pinned ref;
@@ -49,7 +53,7 @@ Every serving profile is expected to meet these on the dev box:
 | Prefill | **>= 200 tok/s** (measured, unique prompts, no prefix-cache reuse) |
 | Weight quant | prefer **Q4 or higher** (Q4_K_M, Q4_K_XL); **Q3 is acceptable** (Q3_K_XL, IQ3_S, IQ3_XXS) when Q4 cannot fit the VRAM/throughput budget |
 
-Status on 2026-11-27 (all numbers measured, not estimated):
+Status (measured 2026-11-25 … 2026-12-12; all numbers measured, not estimated):
 
 | Profile | ctx | KV | gen tok/s | prefill tok/s | quant | Meets targets? |
 |---|---|---|---|---|---|---|
@@ -57,8 +61,10 @@ Status on 2026-11-27 (all numbers measured, not estimated):
 | `qwen-iq3s-mtp` | 49152 | q8_0 | 51–63 | 878–921 | IQ3_S | ctx < 128K |
 | `qwen-q3kxl` | 32768 | q8_0 | 29 | ~907 | Q3_K_XL | ctx < 128K |
 | `qwen-iq3s-longctx` | 131072 | q8_0 K / q5_1 V | 13,9 @90K; 21,9 @30K | 697 @90K; 894 @30K | IQ3_S | below gen target; kept by explicit choice |
+| `qwen4-35b-a3b-q4k` | 262144 | q8_0/q8_0 | 74 @900-token prompt | 546 @243K | UD-Q4_K_XL | **YES** (with `moe-cache-cpu-share=0.95`) |
 
-Only the Inkling profile satisfies all targets. Qwen's 128K preset is an
+Inkling and Qwen4 satisfy all targets. Qwen4 also exceeds the context target
+(256K vs 128K) while keeping q8_0 for both K and V. Qwen's 128K preset is an
 explicit trade-off accepted by the user: it uses `q8_0` K / `q5_1` V with
 `kv-unified = true` (VRAM 15393 MiB) for higher KV fidelity, at the cost of
 ~1,4 GiB and ~2–5% throughput vs `q4_0/q4_0`. `q8_0` for **both** K and V at 128K
@@ -73,18 +79,20 @@ Before changing a profile, check it against this table and update the
 | Role | Host | Access | GPU | Notes |
 |---|---|---|---|---|
 | **Dev** | `root@192.168.200.38` | SSH key, passwordless (`BatchMode=yes` OK) | **RTX 5060 Ti 16 GB** (16311 MiB), driver 580.95.05 | LXC on Proxmox, hostname `dev-agents` (rebuilt 2026-12-11); 40 GB RAM, 99 GB disk; router with seven presets incl. Qwen4 |
-| **Prod** | `root@192.168.200.20` | SSH key, passwordless (`BatchMode=yes` OK) | **RTX 5060 Ti 16 GB** (16311 MiB), driver 580.95.05 | LXC `prod-llama-16G`, Debian 13 (trixie), 40 GB RAM, 118 GB disk; router with both models |
+| **Prod** | `root@192.168.200.20` | SSH key, passwordless (`BatchMode=yes` OK) | **RTX 5060 Ti 16 GB** (16311 MiB), driver 580.95.05 | LXC `prod-llama-16G`, Debian 13 (trixie), 40 GB RAM, 118 GB disk (~4,1 GB free); router `stable-b13186-v1` with seven presets incl. Qwen4 |
 
 Dev box facts (rebuilt 2026-12-11): hostname `dev-agents`, 4 vCPU, 40 GB RAM,
 99 GB disk (~27 GB free after models), Docker 29.10.2, `/opt` on
 `pve-vm-1004-disk-0`. Only Qwen4 `UD-Q4_K_XL` is on disk — the other six
 presets were not re-tested after the rebuild (no old GGUFs on this host).
+The dev box was powered off on 2026-12-12; prod `.20` is the active host.
 
-Prod box facts (verified 2026-11-28, installed from `install-llama.sh router --with-systemd`):
-4 vCPU, 40 GB RAM, 118 GB disk (38 GB free after all models), Docker installed by the
-script, `/opt/llama16` with all five GGUFs (Qwen IQ3_S/Q3_K_XL/MTP, Inkling Q4_K_M,
-DSpark drafter), router `llama16-router` on port 8089 with six presets. No rollback
-image tag on disk by explicit choice — `stable-b12716-v1` must be pulled on demand.
+Prod box facts (current, 2026-12-12): 4 vCPU, 40 GB RAM, 118 GB disk (~4,1 GB
+free), Docker installed by `install-llama.sh router --with-systemd`, `/opt/llama16`
+with Qwen3.8 IQ3_S/Q3_K_XL/MTP, Inkling Q4_K_M, DSpark and Qwen4 UD-Q4_K_XL
+(two shards in `models/qwen4/`). Router `llama16-router` on port 8089 with seven
+presets. No rollback image on disk by explicit choice — the old `stable-b12811-v1`
+was deleted after the `b13186` bump; restoring it requires `docker pull`.
 
 Prod box update (2026-12-11): installed current repo (`368b68a`, later `2277290`),
 image `stable-b13186-v1`, 7 router presets incl. `qwen4-35b-a3b-q4k`, and
@@ -198,15 +206,15 @@ Single-model compose profiles (fallback path):
 | `qwen3.8-27b-iq3s-mtp.env` | UD-IQ3_S | `n_max=2` | 48K | q8_0 | 14424 MiB |
 | `qwen3.8-27b-q3kxl.env` | UD-Q3_K_XL | off | 32K | q8_0 | ~13340 MiB |
 | `qwen3.8-27b-iq3s-longctx.env` | UD-IQ3_S | off | 128K | q4_0 | 13992 MiB |
-| `qwen4-35b-a3b-q4k.env` | Qwen4 UD-Q4_K_XL (MoE) | off (built in) | 256K | q8_0/q8_0 | 15053 MiB |
+| `qwen4-35b-a3b-q4k.env` | Qwen4 UD-Q4_K_XL (MoE) | off (built in) | 256K | q8_0/q8_0 | 15133 MiB (`moe-cache-cpu-share=0.95`) |
 
 The compose fallback for longctx still uses `q4_0/q4_0` — compose has no
 `kv-unified` mapping yet; the router preset is the tuned one.
 
 **Default deployment = router mode** with seven presets in `configs/router.ini`:
 Qwen `qwen-iq3s-mtp` (default), `qwen-q3kxl`, `qwen-iq3s-longctx`,
-`qwen4-35b-a3b-q4k` (256K, q8_0/q8_0, MoE cache); Inkling `inkling2-mini`
-(primary), `inkling2-mini-balanced`, `inkling2-mini-dspark`.
+`qwen4-35b-a3b-q4k` (256K, q8_0/q8_0, MoE cache + CPU share); Inkling
+`inkling2-mini` (primary), `inkling2-mini-balanced`, `inkling2-mini-dspark`.
 Select with the `model` field of `/v1/chat/completions`; only one preset is
 resident at a time. See README → "Router mode (experimental)" for the exact
 `docker run` command and the switch-back procedure.
@@ -789,9 +797,8 @@ VRAM 15133 MiB. Raw run: `benchmark/gen-prod-share095-20261212-094311/` on `.20`
       knowledge suite (quality vs context trade-off).
 - [x] Sweep `SPEC_DRAFT_N_MAX` 0–4; pick per-profile default (run
       `benchmark/bench-mtp-sweep.sh`; CSVs in `benchmark/mtp-sweep-*.csv`).
-- [ ] Sweep `BATCH`/`UBATCH` (512/256 … 2048/512) for prefill
-      (`benchmark/bench-batch.sh`). Field data: `ubatch 2048` is 23–28 % slower
-      than 1024, so keep <= 1024.
+- [x] Sweep `BATCH`/`UBATCH` — best is `batch=2048`/`ubatch=1024` (~546 tok/s at
+      243K); `ubatch=2048` errors out and `batch=3072` gives no gain (2026-12-11/12).
 - [ ] Measure prefill/return-to-chat at 65K–128K with Inkling (only ~4K tokens
       measured so far — prefill is ~15 tok/s on this 4-vCPU box).
 - [ ] Verify `--cache-reuse` behaviour in logs on `qwen35`.
@@ -803,4 +810,6 @@ VRAM 15133 MiB. Raw run: `benchmark/gen-prod-share095-20261212-094311/` on `.20`
 - [ ] Map `kv-unified` into compose so the single-model longctx fallback can
       match the router preset (`q8_0` K / `q5_1` V).
 - [ ] Optional: test DFlash2 on Inkling (Inkling-only, not started).
-- [ ] Decide prod host(s) and add them to the scope table.
+- [x] Prod host `.20` provisioned with seven presets and Qwen4; see scope table.
+- [x] Qwen4-35B-A3B added, tuned and deployed on both hosts (2026-12-11/12).
+- [x] `moe-cache-cpu-share=0.95` A/B: +13% generation (65 → 74 tok/s @900 tokens).

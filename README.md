@@ -2,18 +2,20 @@
 
 Dockerized, OpenAI-compatible [`llama-server`](https://github.com/ggml-org/llama.cpp)
 tuned for **16 GB NVIDIA GPUs** — default target: **RTX 5060 Ti 16 GB (Blackwell,
-sm_120)** — serving two models:
+sm_120)** — serving three models:
 - **Qwen3.8-27B** — dense 27B, hybrid Gated DeltaNet / attention, 3-bit GGUFs;
-- **Inkling-2-Mini** — 26B MoE with looped layers, `UD-Q4_K_M`.
+- **Inkling-2-Mini** — 26B MoE with looped layers, `UD-Q4_K_M`;
+- **Qwen4-35B-A3B** — 35B MoE (3B active) + 20B n-gram embedding (engram) + built-in MTP, `UD-Q4_K_XL`.
 
-The Qwen profiles are dense: everything runs in VRAM, no expert offload.
-Inkling is MoE: non-looped experts live in host RAM while looped experts and
-all non-expert weights stay on the GPU. See [Profiles](#profiles).
+The Qwen3.8 profiles are dense: everything runs in VRAM, no expert offload.
+Inkling keeps non-looped experts in host RAM; Qwen4 keeps all routed experts in
+host RAM with a hot 8 GiB GPU cache and reads its engram shard on demand from
+disk. See [Profiles](#profiles).
 
 **Goal:** serve one model at a time on a **single 16 GB VRAM card** for
 individual/personal work — coding agents, chat and RAG — and use that card as
-efficiently as measured: 128K context where possible, the highest KV precision
-that fits, >= 20 tok/s generation and >= 200 tok/s prefill. Router mode just
+efficiently as measured: 128K+ context (the Qwen4 preset uses 256K), the
+highest KV precision that fits, >= 20 tok/s generation and >= 200 tok/s prefill. Router mode just
 switches presets (`--models-max 1`); it is not multi-tenant serving.
 
 Forked in structure from [`noxgle/llama_6GB`](https://github.com/noxgle/llama_6GB),
@@ -44,13 +46,15 @@ but the operating model is different — see [Not a 6 GB fork](#not-a-6-gb-fork)
 | Driver | 580.x | must support CUDA 12.9 runtime |
 | Docker | 26.0+ | `deploy.resources.reservations.devices` must work |
 | NVIDIA Container Toolkit | any recent | `nvidia-ctk` |
-| Disk | ~45 GB | both model sets (~25 GB) + image (10.5 GB) |
-| RAM | 24 GB, 30 GB comfortable | `--load-mode mlock` keeps the model resident |
+| Disk | ~76 GB | three model sets (~41 GB Qwen3.8/Inkling + 36 GB Qwen4) + image (16,4 GB) |
+| RAM | 40 GB recommended | Qwen3.8 pins weights with mlock; Qwen4 needs host RAM for ~20 GB experts and the 11,5 GB engram |
 
 Models are not bundled. `deploy/download-model.sh` downloads pinned revisions
 of [`unsloth/Qwen3.8-27B-GGUF`](https://huggingface.co/unsloth/Qwen3.8-27B-GGUF)
 and [`unsloth/Inkling-2-Mini-GGUF`](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF)
 (the latter via `--model inkling2`, using the `Mainline_Support` layout).
+Qwen4 comes from [`unsloth/Qwen4-35B-A3B-GGUF`](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF)
+(`deploy/download-model.sh --model qwen4`). Qwen4 requires llama.cpp `b13186+`.
 
 ## Quick start
 
@@ -64,9 +68,11 @@ bash deploy/install-llama.sh                        # router mode (default)
 ```
 
 The script installs Docker + nvidia-container-toolkit if missing, verifies the
-GPU inside a container, pulls the pinned image, downloads the weights (all
-three GGUFs in router mode), writes `.env` for the fallback profile and waits
-for `/health`. With `--with-systemd` it also installs the router unit and the
+GPU inside a container, pulls the pinned image, downloads the two Qwen3.8
+GGUFs (+MTP) in router mode, writes `.env` for the fallback profile and waits
+for `/health`. Qwen4 weights are optional: add them with
+`bash deploy/download-model.sh --model qwen4` or install the whole stack with
+`bash deploy/install-llama.sh qwen4`. With `--with-systemd` it also installs the router unit and the
 GPU watchdog timer.
 
 Manual equivalent:
@@ -76,6 +82,7 @@ cd /opt/llama16
 bash deploy/download-model.sh --quant iq3s             # ~13.4 GB with MTP
 bash deploy/download-model.sh --quant q3kxl --no-mtp   # second preset
 bash deploy/download-model.sh --model inkling2         # Inkling Q4_K_M (~16,6 GB)
+bash deploy/download-model.sh --model qwen4            # Qwen4 UD-Q4_K_XL (36,2 GB, 2 shards)
 cp configs/qwen3.8-27b-iq3s-mtp.env .env
 docker compose pull
 docker compose down && docker compose up -d            # down+up, never restart
@@ -85,7 +92,9 @@ curl -s localhost:8089/health
 First token after a cold start takes 60–180 s (weights are read from disk into
 RAM/VRAM).
 
-> The dev box (`192.168.200.38`) currently runs **router mode by default** —
+> The active host is **prod `root@192.168.200.20`** (router, seven presets,
+> with Qwen4 and the older models). The dev box `root@192.168.200.38`
+> (`dev-agents`) is currently powered off. Both use router mode by default —
 > see [Router mode (experimental)](#router-mode-experimental). The commands
 > above describe the single-model fallback stack; stop `llama16-router` before
 > using compose.
@@ -101,7 +110,7 @@ For the default router deployment, use `configs/router.ini` instead.
 | `configs/qwen3.8-27b-q3kxl.env` | UD-Q3_K_XL (12.2 GiB) | off | 32K | q8_0 | ~14.4 GiB |
 | `configs/qwen3.8-27b-iq3s-longctx.env` | UD-IQ3_S (11.2 GiB) | off | 128K | q4_0 | ~14.6 GiB |
 | `configs/inkling-2-mini.env` | Inkling UD-Q4_K_M (MoE, 15.5 GiB) | off | 128K | q8_0 | 13442 MiB |
-| `configs/qwen4-35b-a3b-q4k.env` | Qwen4 UD-Q4_K_XL (MoE, 36.2 GB 2 shards) | off (built in) | 256K | q8_0/q8_0 | 15053 MiB |
+| `configs/qwen4-35b-a3b-q4k.env` | Qwen4 UD-Q4_K_XL (MoE, 36.2 GB 2 shards) | off (built in) | 256K | q8_0/q8_0 | 15133 MiB |
 
 > The router preset `qwen-iq3s-longctx` uses `q8_0` K / `q5_1` V with
 > `kv-unified = true` instead of `q4_0` (see [Router mode](#router-mode-experimental)).
@@ -111,7 +120,10 @@ For the default router deployment, use `configs/router.ini` instead.
 
 `UD-Q3_K_XL` is the quality option: it is ~1 GiB larger and leaves no room for
 the MTP draft head (another 1.28 GiB). `qwen-iq3s-longctx` trades KV precision and
-MTP for 128K of context.
+MTP for 128K of context. `qwen4-35b-a3b-q4k` uses `batch=2048`/`ubatch=1024`,
+`moe-cache-mib=8192` and `moe-cache-cpu-share=0.95`; MTP is left off (it was
+slower here). At 243K it measures ~546 tok/s prefill and ~74 tok/s generation
+(900-token prompt).
 
 All profiles use `CTX_CHECKPOINTS=8` and `REPEAT_PENALTY=1.0`. Qwen profiles use
 `CACHE_RAM=8192`; `qwen-iq3s-mtp` uses `draft-mtp,ngram-mod` and the no-MTP profiles
@@ -137,6 +149,7 @@ child processes come and go.
 
 `configs/router.ini` defines seven presets: `qwen-iq3s-mtp` (48K + MTP, tuned),
 `qwen-q3kxl` (32K), `qwen-iq3s-longctx` (128K, q8_0 K / q5_1 V, kv-unified),
+`qwen4-35b-a3b-q4k` (256K, q8_0/q8_0, MoE experts in host RAM + 8 GiB GPU cache),
 `inkling2-mini` (MoE, 128K, q8_0, selective CPU experts — primary),
 `inkling2-mini-balanced` and `inkling2-mini-dspark`.
 
@@ -180,6 +193,7 @@ Measured on the 5060 Ti (2026-11-25), same Docker container throughout:
 | `qwen-iq3s-mtp` | 14400 MiB | 63.2 (draft 19/20) | ~5 s |
 | `qwen-q3kxl` | 13340 MiB | 29.0 | ~41 s cold |
 | `qwen-iq3s-longctx` | 13984 MiB | 30.4 | ~5 s |
+| `qwen4-35b-a3b-q4k` | 15133 MiB | 74 (900-token prompt) | ~75 s cold |
 
 These gen numbers were measured **before** the `ngram-mod`/cache tuning; they
 are still a valid baseline. See [Benchmarking](#benchmarking) for current
@@ -218,6 +232,14 @@ smaller than the table suggests:
 That is why 48K with q8_0 KV fits next to an 11 GiB model, and why 128K is
 reachable at all on a 16 GB card.
 
+Qwen4 has a different shape: 40 layers in 10 blocks of 3 Gated DeltaNet + 1
+Qwen Sparse Attention layer, with 2 KV heads of head_dim 256. Only those 10
+layers allocate KV: ~1,25 GiB at 128K and ~2,5 GiB at 256K with `q8_0`. The
+11,5 GB engram and ~20 GB of routed expert weights live in host RAM (engram
+read on demand with `--lazy-mode on`), and 8 GiB of GPU VRAM is reserved as a
+hot expert cache. That leaves the 256K preset at ~15,1 GiB VRAM and ~3 GB of
+actually used host RAM (the rest is mmap'd page cache).
+
 ## Commands
 
 ```bash
@@ -233,10 +255,11 @@ reachable at all on a 16 GB card.
 ./llama.sh start q38-q3kxl     # Q3_K_XL, 32K
 ./llama.sh start q38-long      # IQ3_S, 128K
 ./llama.sh start inkling2      # Inkling Q4_K_M, MoE, 128K
+./llama.sh start qwen4         # Qwen4 UD-Q4_K_XL, MoE + engram, 256K
 ./llama.sh status | stop | logs q38 | health
 
 # API — router mode: "model" selects one of seven presets:
-# qwen-iq3s-mtp | qwen-q3kxl | qwen-iq3s-longctx | inkling2-mini | inkling2-mini-balanced | inkling2-mini-dspark
+# qwen-iq3s-mtp | qwen-q3kxl | qwen-iq3s-longctx | qwen4-35b-a3b-q4k | inkling2-mini | inkling2-mini-balanced | inkling2-mini-dspark
 curl -s localhost:8089/v1/chat/completions \
   -H 'Content-Type: application/json' \
   -d '{"model":"qwen-iq3s-mtp","messages":[{"role":"user","content":"hi"}],"max_tokens":64}' \
@@ -266,6 +289,9 @@ router mode and the `qwen-iq3s-mtp` preset.
 ./benchmark/bench-batch.sh                    # BATCH/UBATCH prefill sweep
 ./benchmark/bench-knowledge.sh                # small deterministic quality suite
 ./benchmark/tune-ab.sh                        # router copy/edit + cache test (qwen-iq3s-mtp)
+./benchmark/longctx-ab.sh <label> [model] [units] [reps]   # long-context prefill/gen (120K+)
+./benchmark/qwen4-ab.sh <label> [model] [units] [reps]     # Qwen4 prefill/gen with needle
+./benchmark/gen-ab.sh <label> [reps] [model]               # controlled generation A/B (900 tokens)
 ```
 
 Raw CSVs/Markdown land in `benchmark/` (gitignored except for the scripts).
@@ -309,19 +335,30 @@ copy/edit prompts, 2026-11-25):
 | `qwen-iq3s-mtp` (tuned) | 282.6 / 308.5 | 1155/1158, 1165/1206 |
 | MTP only (old baseline, preset removed) | 63.3 / 63.1 | 798/801, 797/803 |
 
-> **Qwen4-35B-A3B UD-Q4_K_M** was added on 2026-12-11 as the third model
-> (`qwen4-35b-a3b-q4k`, pin `b13186`). With `exps=CPU`, engram on SSD and
-> `--moe-cache-mib 8192` it runs 128K context at ~58 tok/s gen / ~400 tok/s
-> prefill in 15,4 GiB VRAM. MTP is off — it made generation slower.
-> Full numbers in `AGENTS.md` → "Qwen4-35B-A3B UD-Q4_K_M".
-> Final preset: 256K context with `q8_0/q8_0` KV and the 8 GiB MoE
-> cache (15,2 GiB VRAM). 512K is the max with `q8_0`; 1M requires `q4_0` KV
-> and `moe-cache-mib=0`. Final quant is `UD-Q4_K_XL` (337 tok/s prefill,
-> 42 tok/s gen at 243K), which beat `UD-Q4_K_M` on the same config.
-> With `batch-size=2048` / `ubatch-size=1024` prefill reaches ~546 tok/s at
-> 243K (vs ~281 at 512 ubatch) in 15,2 GiB VRAM; `ubatch=2048` errors out.
-> `moe-cache-cpu-share=0.95` adds ~13% generation (65 -> 74 tok/s at 900 tokens)
-> at no VRAM cost; it does not change prefill.
+### Qwen4-35B-A3B (pin `b13186+`, added 2026-12-11)
+
+Preset `qwen4-35b-a3b-q4k` uses `UD-Q4_K_XL` (36,2 GB in two shards: hot MoE
+core + 11,5 GB IQ4_NL engram). Routed experts stay in host RAM, the engram is
+read on demand from disk, and an 8 GiB GPU MoE cache holds hot experts. MTP is
+built into the quant but left **off** — it made generation slower here.
+
+| Config (243K unique prompt unless noted) | Prefill | Gen | VRAM peak |
+|---|---|---|---|
+| 128K, `q8_0/q8_0`, MTP on | 372,3 tok/s | 48,3 | 15318 MiB |
+| 256K, `q8_0/q8_0`, MTP off, `ubatch=512` | 337,3 | 41,6 | 15053 MiB |
+| **256K, tuned `batch=2048`/`ubatch=1024` (final)** | **546,3** | 40,1 | **15194 MiB** |
+| 512K, `q8_0/q8_0`, cache 3072 | loads, needle OK | — | 14035 MiB |
+| 1M, `q4_0/q4_0`, cache 0 | loads | ~30 | 12467 MiB |
+
+`ubatch=2048` fails with `Compute error` on long prompts; `batch=3072` gives no
+gain; `moe-cache-mib=12288` OOMs. Maximum context with `q8_0/q8_0` is 512K;
+the native 1M window needs `q4_0` KV and no MoE cache.
+
+`moe-cache-cpu-share=0.95` adds **+13% generation** at no VRAM cost (65,33 →
+74,04 tok/s median, 900-token prompt, 3 measured runs each) and does not change
+prefill. Prompt caching is very effective: resending the same 243K prompt
+returned in 1,5–2,8 s with 243171/243175 cached tokens — and this works with
+the default `cache-ram=8192`. Full A/B tables in `AGENTS.md` → "Qwen4".
 
 ### Long-context Qwen tuning (b12811, 90K unique prompt)
 
@@ -386,6 +423,13 @@ KV to `q4_0`, or disable MTP. For Inkling: `UBATCH=256` works only with
 mainline llama.cpp. `--fit off` is intentional: it fails loudly instead of
 silently shrinking the context.
 
+**Qwen4 specifics** — requires llama.cpp `b13186+` (PR #33626). Download both
+shards with `deploy/download-model.sh --model qwen4`. `ubatch=2048` fails with
+`Compute error` on long prompts; `--moe-cache-mib 12288` OOMs on the expert
+cache. `q8_0/q8_0` tops out at 512K context; the native 1M window needs
+`q4_0/q4_0` KV and `moe-cache-mib=0`. The engram shard must stay `mmap`ped with
+`--lazy-mode on` (or extra host RAM if you disable lazy mode).
+
 **`common_download_get_hf_plan: no GGUF files found`** — you used `-hf`. The MTP
 head lives in `MTP/` and the HF planner does not recurse; use
 `deploy/download-model.sh` and `-m` / `-md` with local paths.
@@ -405,12 +449,12 @@ high|xhigh|max` or 0–0.99) and a hard `REASONING_BUDGET=8192`; allow more than
 
 | | llama_6GB | llama_16GB |
 |---|---|---|
-| Model | MoE (35B A3B) | dense Qwen 27B / MoE Inkling 26B |
+| Model | MoE (35B A3B) | dense Qwen 27B / MoE Inkling 26B / MoE Qwen4 35B-A3B |
 | Strategy | experts on CPU, attention on GPU (`-ot exps=CPU`) | Qwen: all in VRAM; Inkling: selective `-ot` experts in RAM |
-| KV cache | full attention, all layers | 16 attention layers only (DeltaNet is recurrent) |
+| KV cache | full attention, all layers | 16 Qwen3.8 attention layers / 10 Qwen4 sparse-attention layers (DeltaNet is recurrent) |
 | CUDA | 12.4, sm_89/PTX | 12.9, sm_120 |
 | Model source | `-hf` | local GGUFs (`-m`), because MTP lives in a subdirectory |
-| Context | 8–32K | 48K Qwen default, 128K Qwen/Inkling long-context |
+| Context | 8–32K | 48K Qwen default, 128K Qwen/Inkling, 256K Qwen4 |
 
 Carrying over 6 GB flags (`CPUMOE`, `-ot exps=CPU`, `--n-cpu-moe`) silently
 produces a broken configuration on a dense model.
