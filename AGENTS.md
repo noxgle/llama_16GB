@@ -734,6 +734,9 @@ not noise. llama.cpp docs explain it: for small decode batches, 95% of MoE
 cache misses are computed on the CPU instead of being uploaded over PCIe.
 Applied to `configs/router.ini` and `configs/qwen4-35b-a3b-q4k.env`; no VRAM
 cost. Raw runs: `benchmark/gen-share0-*`, `benchmark/gen-share095-*` on `.38`.
+Deployed to prod `.20` (2026-12-12, `git pull` to `5c81e3a`, router restarted):
+three 900-token runs gave **74,03** tok/s median (74,69 / 73,90 / 74,03),
+VRAM 15133 MiB. Raw run: `benchmark/gen-prod-share095-20261212-094311/` on `.20`.
 - Tuning from forum/field measurements (2026-11-25, source:
   https://github.com/joanmedina/qwen3-llama-cpp-inference-tuning, reproducible
   data for the same model, different hardware — relative effects transfer):
