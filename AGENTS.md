@@ -700,6 +700,26 @@ Also tested `batch-size=3072` (ubatch still 1024) on dev `.38`: prefill
 **535,7** tok/s vs 546,3 at 2048, gen 37,7, VRAM 15195 MiB, needle found —
 slightly worse, so the preset was rolled back to `batch-size=2048`. Raw run:
 `benchmark/qwen4-batch3072-20261211-154235/` on `.38`.
+
+#### RAM-oriented options tested (2026-12-12, dev `.38`, same 256K/q8_0/q8_0/2048/1024/cache-8192 preset)
+
+| Variant | Prefill @243K | Gen | VRAM peak | Verdict |
+|---|---|---|---|---|
+| baseline | 546,3 tok/s | 40,1 | 15194 MiB | reference |
+| `moe-cache-cpu-share=0.5` | 548,9 | 39,1 | 15201 MiB | no gain |
+| `moe-cache-cpu-share=0.95` | 548,4 | 45,0 | 15201 MiB | no prefill gain |
+| `ctx-checkpoints=24` | 565,6 (first), 474,9 / 475,4 (two repeats) | 34–39 | 15187–15195 MiB | not reproducible — variance |
+| `cache-ram=32768` | 543,9 | 38,4 | 15195 MiB | no cold-prefill gain |
+
+All were rolled back. The only reliable benefit is the **prompt cache**: the
+same 243K prompt resent immediately after a cold run returned in 1,5–2,8 s
+with `cached_tokens=243171` / `prompt_n=4`, and this works with the default
+`cache-ram=8192` — no need for 32 GiB. llama.cpp docs confirm
+`--moe-cache-cpu-share` only helps when host experts are read faster than they
+can be uploaded; here it made no difference. Conclusion: with lots of free
+RAM there is no further prefill gain — the remaining bottleneck is CPU expert
+compute on 4 vCPU. Raw runs: `benchmark/qwen4-share05-*`, `qwen4-share95-*`,
+`qwen4-ctxcp24-*`, `qwen4-cacheram32-*`, `qwen4-finalcheck-*` on `.38`.
 - Tuning from forum/field measurements (2026-11-25, source:
   https://github.com/joanmedina/qwen3-llama-cpp-inference-tuning, reproducible
   data for the same model, different hardware — relative effects transfer):
