@@ -707,19 +707,33 @@ slightly worse, so the preset was rolled back to `batch-size=2048`. Raw run:
 |---|---|---|---|---|
 | baseline | 546,3 tok/s | 40,1 | 15194 MiB | reference |
 | `moe-cache-cpu-share=0.5` | 548,9 | 39,1 | 15201 MiB | no gain |
-| `moe-cache-cpu-share=0.95` | 548,4 | 45,0 | 15201 MiB | no prefill gain |
+| `moe-cache-cpu-share=0.95` | 548,4 | 45,0 | 15201 MiB | no prefill gain, but see generation A/B below |
 | `ctx-checkpoints=24` | 565,6 (first), 474,9 / 475,4 (two repeats) | 34–39 | 15187–15195 MiB | not reproducible — variance |
 | `cache-ram=32768` | 543,9 | 38,4 | 15195 MiB | no cold-prefill gain |
 
-All were rolled back. The only reliable benefit is the **prompt cache**: the
+All *prefill* variants were rolled back. The only reliable prefill benefit is the **prompt cache**: the
 same 243K prompt resent immediately after a cold run returned in 1,5–2,8 s
 with `cached_tokens=243171` / `prompt_n=4`, and this works with the default
 `cache-ram=8192` — no need for 32 GiB. llama.cpp docs confirm
 `--moe-cache-cpu-share` only helps when host experts are read faster than they
-can be uploaded; here it made no difference. Conclusion: with lots of free
-RAM there is no further prefill gain — the remaining bottleneck is CPU expert
-compute on 4 vCPU. Raw runs: `benchmark/qwen4-share05-*`, `qwen4-share95-*`,
+can be uploaded; it made no difference to prefill, but see the controlled
+generation A/B below. Conclusion: with lots of free RAM there is no further
+prefill gain — the remaining bottleneck is CPU expert compute on 4 vCPU. Raw runs: `benchmark/qwen4-share05-*`, `qwen4-share95-*`,
 `qwen4-ctxcp24-*`, `qwen4-cacheram32-*`, `qwen4-finalcheck-*` on `.38`.
+
+Controlled generation A/B (2026-12-12, dev `.38`, 900-token prompt, same
+256K/q8_0/q8_0/2048/1024/cache-8192 preset, 1 warm-up + 3 measured runs):
+
+| `moe-cache-cpu-share` | Median gen | Three runs | VRAM |
+|---|---|---|---|
+| 0 (default) | 65,33 tok/s | 63,21 / 65,33 / 68,03 | 15125 MiB |
+| **0,95 (adopted)** | **74,04 tok/s** | 71,31 / 74,04 / 74,71 | 15133 MiB |
+
++13,3% generation, all three 0,95 runs above all three 0 runs — reproducible,
+not noise. llama.cpp docs explain it: for small decode batches, 95% of MoE
+cache misses are computed on the CPU instead of being uploaded over PCIe.
+Applied to `configs/router.ini` and `configs/qwen4-35b-a3b-q4k.env`; no VRAM
+cost. Raw runs: `benchmark/gen-share0-*`, `benchmark/gen-share095-*` on `.38`.
 - Tuning from forum/field measurements (2026-11-25, source:
   https://github.com/joanmedina/qwen3-llama-cpp-inference-tuning, reproducible
   data for the same model, different hardware — relative effects transfer):

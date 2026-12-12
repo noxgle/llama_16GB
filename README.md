@@ -320,6 +320,8 @@ copy/edit prompts, 2026-11-25):
 > 42 tok/s gen at 243K), which beat `UD-Q4_K_M` on the same config.
 > With `batch-size=2048` / `ubatch-size=1024` prefill reaches ~546 tok/s at
 > 243K (vs ~281 at 512 ubatch) in 15,2 GiB VRAM; `ubatch=2048` errors out.
+> `moe-cache-cpu-share=0.95` adds ~13% generation (65 -> 74 tok/s at 900 tokens)
+> at no VRAM cost; it does not change prefill.
 
 ### Long-context Qwen tuning (b12811, 90K unique prompt)
 
